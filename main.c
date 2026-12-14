@@ -71,7 +71,7 @@ static char* get_keyboard_device() {
         if (strncmp(line, "H: Handlers=", 12) == 0) {
             char* event_name = strstr(line, "event");
             if (event_name) {
-                event_name[strlen(event_name) - 1] = '\0';
+                event_name[strcspn(event_name, " \t\r\n")] = '\0';
                 snprintf(current_event, sizeof(current_event), "%s", event_name);
             }
         } else if (strncmp(line, "B: EV=", 6) == 0) {
