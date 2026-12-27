@@ -207,7 +207,7 @@ static const struct option long_options[] = {{"toggle", no_argument, NULL, 't'},
                                              {"help", no_argument, NULL, 'h'},
                                              {"button", required_argument, NULL, 'b'},
                                              {"version", no_argument, NULL, 'v'},
-                                             {"", 0, 0, 0}};
+                                             {NULL, 0, NULL, 0}};
 
 static const char usage[] =
     "Usage: wl-clicker [clicks-per-second] [options]\n"
