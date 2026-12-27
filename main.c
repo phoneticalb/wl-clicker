@@ -107,10 +107,10 @@ static const struct wl_registry_listener registry_listener = {
     .global_remove = registry_global_remove,
 };
 
-static int timestamp() {
+static uint32_t timestamp() {
     struct timespec tp;
     clock_gettime(CLOCK_MONOTONIC, &tp);
-    int ms = 1000 * tp.tv_sec + tp.tv_nsec / 1000000;
+    uint32_t ms = 1000 * tp.tv_sec + tp.tv_nsec / 1000000;
     return ms;
 }
 
