@@ -1,5 +1,5 @@
 GIT_VERSION := "$(shell git describe --abbrev=0 --tags 2>/dev/null || echo unknown)"
-CFLAGS = -Wall -Wextra -O2
+CFLAGS ?= -Wall -Wextra -O2
 WAYLAND_CFLAGS := $(shell pkg-config --cflags wayland-client 2>/dev/null)
 WAYLAND_LIBS := $(shell pkg-config --libs wayland-client 2>/dev/null || echo -lwayland-client)
 REQUIRED_CFLAGS = $(WAYLAND_CFLAGS) -D_GNU_SOURCE -DVERSION=\"$(GIT_VERSION)\"

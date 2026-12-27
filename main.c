@@ -48,7 +48,7 @@ static bool stderr_color = false;
 
 static volatile sig_atomic_t running = 1;
 
-void int_handler(int sig) {
+static void int_handler(int sig) {
     running = 0;
     (void)sig;
 }
