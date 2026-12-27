@@ -29,9 +29,12 @@
         fprintf(stderr, __VA_ARGS__);                                                              \
     } while (0)
 
-static volatile int running = 1;
+static volatile sig_atomic_t running = 1;
 
-void int_handler(int sig) { running = 0; }
+void int_handler(int sig) {
+    running = 0;
+    (void)sig;
+}
 
 struct ClientState {
     struct wl_display*                      display;
@@ -93,6 +96,7 @@ static char* get_keyboard_device() {
 static void registry_global(void* data, struct wl_registry* registry, uint32_t name,
                             const char* interface, uint32_t version) {
     struct ClientState* state = data;
+    (void)version;
 
     if (strcmp(interface, zwlr_virtual_pointer_manager_v1_interface.name) == 0) {
         state->pointer_manager =
@@ -100,7 +104,11 @@ static void registry_global(void* data, struct wl_registry* registry, uint32_t n
     }
 }
 
-static void registry_global_remove(void* data, struct wl_registry* registry, uint32_t name) {}
+static void registry_global_remove(void* data, struct wl_registry* registry, uint32_t name) {
+    (void)data;
+    (void)registry;
+    (void)name;
+}
 
 static const struct wl_registry_listener registry_listener = {
     .global = registry_global,
@@ -199,7 +207,7 @@ static const struct option long_options[] = {{"toggle", no_argument, NULL, 't'},
                                              {"help", no_argument, NULL, 'h'},
                                              {"button", required_argument, NULL, 'b'},
                                              {"version", no_argument, NULL, 'v'},
-                                             {0, 0, 0}};
+                                             {"", 0, 0, 0}};
 
 static const char usage[] =
     "Usage: wl-clicker [clicks-per-second] [options]\n"

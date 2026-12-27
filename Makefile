@@ -1,6 +1,6 @@
 GIT_VERSION := "$(shell git describe --abbrev=0 --tags 2>/dev/null || echo unknown)"
 CC = gcc
-CFLAGS = -Wall -O2
+CFLAGS = -Wall -Wextra -O2
 REQUIRED_CFLAGS = -lwayland-client -D_POSIX_C_SOURCE=200809L -DVERSION=\"$(GIT_VERSION)\"
 BINARY = ./build/wl-clicker
 SOURCES = ./main.c ./build/wlr-virtual-pointer.c
