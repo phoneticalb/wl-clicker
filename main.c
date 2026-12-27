@@ -23,14 +23,14 @@
 
 #define INFO(...)                                                                                  \
     do {                                                                                           \
-        fprintf(stderr, "[" ANSI_BLUE "i" ANSI_RESET "] ");                                        \
-        fprintf(stderr, __VA_ARGS__);                                                              \
+        fprintf(stdout, "[" ANSI_BLUE "i" ANSI_RESET "] ");                                        \
+        fprintf(stdout, __VA_ARGS__);                                                              \
     } while (0)
 
 #define ERR(...)                                                                                   \
     do {                                                                                           \
-        fprintf(stderr, "[" ANSI_RED "e" ANSI_RESET "] ");                                         \
-        fprintf(stderr, __VA_ARGS__);                                                              \
+        fprintf(stdout, "[" ANSI_RED "e" ANSI_RESET "] ");                                         \
+        fprintf(stdout, __VA_ARGS__);                                                              \
     } while (0)
 
 static volatile sig_atomic_t running = 1;
