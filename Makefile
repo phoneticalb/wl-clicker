@@ -1,7 +1,8 @@
 GIT_VERSION := "$(shell git describe --abbrev=0 --tags 2>/dev/null || echo unknown)"
-CC = gcc
 CFLAGS = -Wall -Wextra -O2
-REQUIRED_CFLAGS = -lwayland-client -D_GNU_SOURCE -DVERSION=\"$(GIT_VERSION)\"
+WAYLAND_CFLAGS := $(shell pkg-config --cflags wayland-client 2>/dev/null)
+WAYLAND_LIBS := $(shell pkg-config --libs wayland-client 2>/dev/null || echo -lwayland-client)
+REQUIRED_CFLAGS = $(WAYLAND_CFLAGS) -D_GNU_SOURCE -DVERSION=\"$(GIT_VERSION)\"
 BINARY = ./build/wl-clicker
 SOURCES = ./main.c ./build/wlr-virtual-pointer.c
 INCLUDES = ./build
@@ -16,9 +17,9 @@ debug: $(BINARY)
 
 $(BINARY): $(SOURCES) $(PROTOCOL_C) $(PROTOCOL_H)
 	mkdir -p ./build
-	$(CC) -o $@ $(SOURCES) -I $(INCLUDES) $(REQUIRED_CFLAGS) $(CFLAGS)
+	$(CC) -o $@ $(SOURCES) -I $(INCLUDES) $(REQUIRED_CFLAGS) $(CFLAGS) $(LDFLAGS) $(WAYLAND_LIBS)
 
-$(PROTOCOL_C) $(PROTOCOL_H): $(PROTOCOL)
+$(PROTOCOL_C) $(PROTOCOL_H) &: $(PROTOCOL)
 	mkdir -p ./build
 	wayland-scanner client-header $(PROTOCOL) $(PROTOCOL_H)
 	wayland-scanner private-code $(PROTOCOL) $(PROTOCOL_C)

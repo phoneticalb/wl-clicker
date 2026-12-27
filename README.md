@@ -9,7 +9,7 @@ It works with compositors that support the [wlr-virtual-pointer](https://wayland
 Ensure the dependencies are installed:
 
 ```sh
-sudo pacman -S wayland linux-api-headers
+sudo pacman -S wayland linux-api-headers pkgconf
 ```
 
 Compile with `make`.
