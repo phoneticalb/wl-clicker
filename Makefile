@@ -1,4 +1,4 @@
-GIT_VERSION := "$(shell git describe --abbrev=0 --tags)"
+GIT_VERSION := "$(shell git describe --abbrev=0 --tags 2>/dev/null || echo unknown)"
 CC = gcc
 CFLAGS = -Wall -O2
 REQUIRED_CFLAGS = -lwayland-client -D_POSIX_C_SOURCE=200809L -DVERSION=\"$(GIT_VERSION)\"
