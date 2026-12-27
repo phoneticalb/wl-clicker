@@ -220,11 +220,13 @@ static const char usage[] =
     "\n";
 
 int main(int argc, char* argv[]) {
-    unsigned long clicks_per_second = 20;
-    int           button_type = 0;
+    unsigned int  clicks_per_second = 20;
+    unsigned int  button = 0;  // left click
     bool          toggle_click = false;
     bool          version = false;
     int           c;
+
+    INFO(ANSI_BOLD "wl-clicker " ANSI_RESET "%s\n", VERSION);
 
     while (1) {
         int option_index = 0;
@@ -235,12 +237,15 @@ int main(int argc, char* argv[]) {
         case 'h': // help
             INFO("%s", usage);
             exit(EXIT_SUCCESS);
-            break;
         case 't': // toggle
             toggle_click = true;
             break;
         case 'b': // button
-            button_type = atoi(optarg);
+            if (optarg[1] != '\0' || (optarg[0] != '0' && optarg[0] != '1' && optarg[0] != '2')) {
+                ERR("Invalid button type.\n");
+                exit(EXIT_FAILURE);
+            }
+            button = (unsigned int)strtoul(optarg, NULL, 0);
             break;
         case 'v': // version
             version = true;
@@ -248,17 +253,14 @@ int main(int argc, char* argv[]) {
         default:
             INFO("%s", usage);
             exit(EXIT_FAILURE);
-            break;
         }
     }
-
-    INFO(ANSI_BOLD "wl-clicker " ANSI_RESET "%s\n", VERSION);
 
     if (version)
         return 0;
 
     if (optind < argc) {
-        clicks_per_second = strtoul(argv[optind], NULL, 0);
+        clicks_per_second = (unsigned int)strtoul(argv[optind], NULL, 0);
         if (clicks_per_second == 0) {
             ERR("Invalid cps argument.\n");
             exit(EXIT_FAILURE);
@@ -285,7 +287,20 @@ int main(int argc, char* argv[]) {
     signal(SIGINT, int_handler);
     signal(SIGTERM, int_handler);
 
-    INFO("Ready, running at %zu cps\n", clicks_per_second);
+    char* click_type = "";
+    switch (button) {
+        case 0:
+            click_type = "left";
+            break;
+        case 1:
+            click_type = "right";
+            break;
+        case 2:
+            click_type = "middle";
+            break;
+    }
+
+    INFO("Ready, running at %i cps, using %s click\n", clicks_per_second, click_type);
 
     while (running) {
         int key_state = get_keyboard_input(state.kbd_fd);
@@ -307,7 +322,7 @@ int main(int argc, char* argv[]) {
                                    (current_time.tv_nsec - last_click_time.tv_nsec);
 
             if (elapsed_ns >= state.click_interval_ns) {
-                send_click(&state, button_type);
+                send_click(&state, button);
                 last_click_time = current_time;
             }
         }
