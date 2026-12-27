@@ -220,11 +220,11 @@ static const char usage[] =
     "\n";
 
 int main(int argc, char* argv[]) {
-    unsigned int clicks_per_second = 20;
-    int          button_type = 0;
-    bool         toggle_click = false;
-    bool         version = false;
-    int          c;
+    unsigned long clicks_per_second = 20;
+    int           button_type = 0;
+    bool          toggle_click = false;
+    bool          version = false;
+    int           c;
 
     while (1) {
         int option_index = 0;
@@ -257,8 +257,13 @@ int main(int argc, char* argv[]) {
     if (version)
         return 0;
 
-    if (optind < argc)
-        clicks_per_second = abs(atoi(argv[optind]));
+    if (optind < argc) {
+        clicks_per_second = strtoul(argv[optind], NULL, 0);
+        if (clicks_per_second == 0) {
+            ERR("Invalid cps argument.\n");
+            exit(EXIT_FAILURE);
+        }
+    }
 
     if (prctl(PR_SET_TIMERSLACK, 1) == -1) {
         ERR("Error with prctl: %s\n", strerror(errno));
@@ -278,8 +283,9 @@ int main(int argc, char* argv[]) {
     sleep_time.tv_nsec = state.click_interval_ns < 1000000 ? state.click_interval_ns : 1000000;
 
     signal(SIGINT, int_handler);
+    signal(SIGTERM, int_handler);
 
-    INFO("Ready, running at %d cps\n", clicks_per_second);
+    INFO("Ready, running at %zu cps\n", clicks_per_second);
 
     while (running) {
         int key_state = get_keyboard_input(state.kbd_fd);
