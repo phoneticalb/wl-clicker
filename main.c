@@ -291,7 +291,8 @@ int main(int argc, char* argv[]) {
         int key_state = get_keyboard_input(state.kbd_fd);
 
         if (key_state == -2) {
-            break;
+            finish(&state);
+            return 1;
         } else if (key_state != -1) {
             if (toggle_click && key_state == 1)
                 state.key_pressed = !state.key_pressed;
