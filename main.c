@@ -17,6 +17,8 @@
 #define ANSI_BOLD "\x1b[1m"
 #define ANSI_RESET "\x1b[0m"
 
+#define MAX_CPS 1000000
+
 #define INFO(...)                                                                                  \
     do {                                                                                           \
         fprintf(stderr, "[" ANSI_BLUE "i" ANSI_RESET "] ");                                        \
@@ -245,7 +247,7 @@ int main(int argc, char* argv[]) {
                 ERR("Invalid button type.\n");
                 exit(EXIT_FAILURE);
             }
-            button = (unsigned int)strtoul(optarg, NULL, 0);
+            button = (unsigned int)strtol(optarg, NULL, 0);
             break;
         case 'v': // version
             version = true;
@@ -260,11 +262,13 @@ int main(int argc, char* argv[]) {
         return 0;
 
     if (optind < argc) {
-        clicks_per_second = (unsigned int)strtoul(argv[optind], NULL, 0);
-        if (clicks_per_second == 0) {
-            ERR("Invalid cps argument.\n");
+        char* end;
+        long  cps = strtol(argv[optind], &end, 10);
+        if (*end != '\0' || cps < 1 || cps > MAX_CPS) {
+            ERR("Invalid cps argument, expected a number from 1 to %d.\n", MAX_CPS);
             exit(EXIT_FAILURE);
         }
+        clicks_per_second = (unsigned int)cps;
     }
 
     if (prctl(PR_SET_TIMERSLACK, 1) == -1) {
