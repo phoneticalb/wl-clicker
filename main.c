@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <getopt.h>
 #include <linux/input.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -18,6 +19,7 @@
 #define ANSI_RESET "\x1b[0m"
 
 #define MAX_CPS 1000000
+#define NSEC_PER_SEC 1000000000LL
 
 #define INFO(...)                                                                                  \
     do {                                                                                           \
@@ -48,16 +50,26 @@ struct ClientState {
     int                                     kbd_fd;
 };
 
-static int get_keyboard_input(int fd) {
+static bool handle_keyboard(struct ClientState* state, bool toggle_click) {
     struct input_event ev;
-    ssize_t            n = read(fd, &ev, sizeof(ev));
+    ssize_t            n;
+
+    while ((n = read(state->kbd_fd, &ev, sizeof(ev))) == sizeof(ev)) {
+        if (ev.type != EV_KEY || ev.code != KEY_F8)
+            continue;
+
+        if (!toggle_click)
+            state->key_pressed = ev.value != 0;
+        else if (ev.value == 1)
+            state->key_pressed = !state->key_pressed;
+    }
 
     if (n == -1 && errno != EAGAIN && errno != EINTR) {
         ERR("Error receiving keyboard input: %s\n", strerror(errno));
-        return -2;
+        return false;
     }
 
-    return n == sizeof(ev) && ev.type == EV_KEY && ev.code == KEY_F8 ? ev.value : -1;
+    return true;
 }
 
 static char* get_keyboard_device() {
@@ -122,6 +134,12 @@ static uint32_t timestamp() {
     clock_gettime(CLOCK_MONOTONIC, &tp);
     uint32_t ms = 1000 * tp.tv_sec + tp.tv_nsec / 1000000;
     return ms;
+}
+
+static long long now_ns() {
+    struct timespec tp;
+    clock_gettime(CLOCK_MONOTONIC, &tp);
+    return tp.tv_sec * NSEC_PER_SEC + tp.tv_nsec;
 }
 
 static void send_click(struct ClientState* state, int button) {
@@ -205,6 +223,84 @@ static void finish(struct ClientState* state) {
     wl_display_disconnect(state->display);
 }
 
+static bool run(struct ClientState* state, unsigned int button, bool toggle_click,
+                const sigset_t* wait_mask) {
+    long long     next_click = 0;
+    struct pollfd fds[2] = {
+        {.fd = state->kbd_fd, .events = POLLIN},
+        {.fd = wl_display_get_fd(state->display)},
+    };
+
+    while (running) {
+        while (wl_display_prepare_read(state->display) == -1) {
+            if (wl_display_dispatch_pending(state->display) == -1)
+                goto wayland_error;
+        }
+
+        bool blocked = false;
+        if (wl_display_flush(state->display) == -1) {
+            if (errno != EAGAIN) {
+                wl_display_cancel_read(state->display);
+                goto wayland_error;
+            }
+            blocked = true;
+        }
+        fds[1].events = blocked ? POLLIN | POLLOUT : POLLIN;
+
+        struct timespec  timeout;
+        struct timespec* timeout_ptr = NULL;
+        if (state->key_pressed && !blocked) {
+            long long remaining = next_click - now_ns();
+            if (remaining < 0)
+                remaining = 0;
+            timeout.tv_sec = remaining / NSEC_PER_SEC;
+            timeout.tv_nsec = remaining % NSEC_PER_SEC;
+            timeout_ptr = &timeout;
+        }
+
+        if (ppoll(fds, 2, timeout_ptr, wait_mask) == -1) {
+            wl_display_cancel_read(state->display);
+            if (errno == EINTR)
+                continue;
+            ERR("Error waiting for events: %s\n", strerror(errno));
+            return false;
+        }
+
+        if (fds[1].revents & (POLLIN | POLLERR | POLLHUP)) {
+            if (wl_display_read_events(state->display) == -1)
+                goto wayland_error;
+        } else
+            wl_display_cancel_read(state->display);
+
+        if (wl_display_dispatch_pending(state->display) == -1)
+            goto wayland_error;
+
+        bool was_pressed = state->key_pressed;
+        if (fds[0].revents && !handle_keyboard(state, toggle_click))
+            return false;
+
+        if (!state->key_pressed || blocked)
+            continue;
+
+        long long now = now_ns();
+        if (!was_pressed && next_click < now)
+            next_click = now;
+
+        if (now >= next_click) {
+            send_click(state, button);
+            next_click += state->click_interval_ns;
+            if (next_click < now)
+                next_click = now;
+        }
+    }
+
+    return true;
+
+wayland_error:
+    ERR("Lost connection to the Wayland display: %s\n", strerror(errno));
+    return false;
+}
+
 static const struct option long_options[] = {{"toggle", no_argument, NULL, 't'},
                                              {"help", no_argument, NULL, 'h'},
                                              {"button", required_argument, NULL, 'b'},
@@ -281,12 +377,13 @@ int main(int argc, char* argv[]) {
     if (!init(&state, clicks_per_second))
         return 1;
 
-    struct timespec sleep_time;
-    struct timespec last_click_time = {0, 0};
-    struct timespec current_time;
-
-    sleep_time.tv_sec = 0;
-    sleep_time.tv_nsec = state.click_interval_ns < 1000000 ? state.click_interval_ns : 1000000;
+    sigset_t block_mask, wait_mask;
+    sigemptyset(&block_mask);
+    sigaddset(&block_mask, SIGINT);
+    sigaddset(&block_mask, SIGTERM);
+    sigprocmask(SIG_BLOCK, &block_mask, &wait_mask);
+    sigdelset(&wait_mask, SIGINT);
+    sigdelset(&wait_mask, SIGTERM);
 
     signal(SIGINT, int_handler);
     signal(SIGTERM, int_handler);
@@ -306,35 +403,9 @@ int main(int argc, char* argv[]) {
 
     INFO("Ready, running at %i cps, using %s click\n", clicks_per_second, click_type);
 
-    while (running) {
-        int key_state = get_keyboard_input(state.kbd_fd);
-
-        if (key_state == -2) {
-            finish(&state);
-            return 1;
-        } else if (key_state != -1) {
-            if (toggle_click && key_state == 1)
-                state.key_pressed = !state.key_pressed;
-            else if (!toggle_click)
-                state.key_pressed = key_state;
-        }
-
-        clock_gettime(CLOCK_MONOTONIC, &current_time);
-
-        if (state.key_pressed) {
-            long long elapsed_ns = (current_time.tv_sec - last_click_time.tv_sec) * 1e9 +
-                                   (current_time.tv_nsec - last_click_time.tv_nsec);
-
-            if (elapsed_ns >= state.click_interval_ns) {
-                send_click(&state, button);
-                last_click_time = current_time;
-            }
-        }
-
-        nanosleep(&sleep_time, NULL);
-    }
+    bool ok = run(&state, button, toggle_click, &wait_mask);
 
     finish(&state);
 
-    return 0;
+    return ok ? 0 : 1;
 }
